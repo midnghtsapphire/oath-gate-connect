@@ -109,7 +109,7 @@ const Index = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {ceremonies.map((ceremony, i) => (
               <div key={i} className="flex items-center p-3 bg-gradient-to-r from-amber-50 to-purple-50 rounded-lg">
-                <Check className="h-4 w-4 text-green-500 mr-2 flex-shrink-0" />
+                <Check className="h-4 w-4 text-green-500 mr-2 shrink-0" />
                 <span className="text-sm text-gray-700">{ceremony}</span>
               </div>
             ))}

@@ -1,6 +1,22 @@
+@import "tailwindcss";
 
-/* Tailwind CSS directives */
+/* Theme tokens, class dark mode, content paths, radius, and keyframes. */
+@config "../../tailwind.config.ts";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@plugin "tailwindcss-animate";
+@plugin "@tailwindcss/typography";
+
+/*
+ * v4 dropped theme.container (center, padding, screens).
+ * The v3 config centered the container, padded it 2rem, and capped 2xl at 1400px.
+ */
+@utility container {
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+  padding-inline: 2rem;
+
+  @media (width >= 1400px) {
+    max-width: 1400px;
+  }
+}
