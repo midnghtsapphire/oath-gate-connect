@@ -8,7 +8,7 @@ python-multipart==0.0.34
 pydantic[email]==2.14.3
 pydantic-settings==2.1.0
 stripe==7.10.0
-openai==3.46.0
+openai==3.76.1
 qrcode[pil]==7.4.2
 httpx==0.29.0
 python-dotenv==1.2.4
