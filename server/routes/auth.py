@@ -5,17 +5,22 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
 from passlib.context import CryptContext
+from passlib.exc import PasswordValueError
+from passlib.utils import MAX_PASSWORD_SIZE
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
 import httpx
+import logging
 import secrets
 from server.database import get_db
 from server.models import User
 from server.config import settings
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 security = HTTPBearer()
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(schemes=["bcrypt_sha256", "bcrypt"], deprecated="auto")
+BCRYPT_MAX_BYTES = 72
 
 # OAuth state storage (in production, use Redis)
 oauth_states = {}
@@ -41,7 +46,30 @@ def create_access_token(data: dict) -> str:
     return jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        encoded = plain_password.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+
+    candidate: str | bytes = plain_password
+    try:
+        if pwd_context.identify(hashed_password) == "bcrypt" and len(encoded) > BCRYPT_MAX_BYTES:
+            # Old bcrypt only used the first 72 bytes, but passlib still rejected
+            # oversized inputs and NUL bytes before truncating. Preserve those rules
+            # so existing users can sign in exactly as before.
+            if len(plain_password) > MAX_PASSWORD_SIZE or len(encoded) > MAX_PASSWORD_SIZE:
+                return False
+            if b"\x00" in encoded:
+                return False
+            candidate = encoded[:BCRYPT_MAX_BYTES]
+        return bool(pwd_context.verify(candidate, hashed_password))
+    except PasswordValueError:
+        return False
+    except ValueError:
+        # Fail closed if the stored password hash cannot be read.
+        logger.warning("Password verification failed because the stored hash or password was invalid")
+        return False
+
 
 def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
@@ -67,6 +95,16 @@ async def get_current_user(
 @router.post("/register", response_model=Token)
 async def register(user_data: UserRegister, db: Session = Depends(get_db)):
     """Register with email and password"""
+    try:
+        user_data.password.encode("utf-8")
+    except UnicodeEncodeError:
+        raise HTTPException(status_code=422, detail="Password must be valid UTF-8 text")
+    if len(user_data.password.encode("utf-8")) > MAX_PASSWORD_SIZE:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Password must be at most {MAX_PASSWORD_SIZE} bytes when encoded as UTF-8",
+        )
+
     existing_user = db.query(User).filter(User.email == user_data.email).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -105,6 +143,11 @@ async def login(user_data: UserLogin, db: Session = Depends(get_db)):
     
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account disabled")
+
+    if pwd_context.needs_update(user.hashed_password):
+        # Hash the full original password, never the truncated legacy prefix.
+        user.hashed_password = get_password_hash(user_data.password)
+        db.commit()
     
     access_token = create_access_token({"sub": user.id})
     return {
