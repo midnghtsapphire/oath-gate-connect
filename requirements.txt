@@ -1,14 +1,14 @@
 # FastAPI Backend Requirements
-fastapi==0.109.0
+fastapi==0.168.4
 uvicorn[standard]==0.54.0
 sqlalchemy==2.0.51
 python-jose[cryptography]==3.5.0
-passlib[bcrypt]==1.7.4
+passlib[bcrypt]==1.9.6
 python-multipart==0.0.34
 pydantic[email]==2.14.3
 pydantic-settings==2.1.0
 stripe==7.10.0
-openai==3.46.0
+openai==3.76.1
 qrcode[pil]==7.4.2
 httpx==0.29.0
 python-dotenv==1.2.4
